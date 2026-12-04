@@ -1,0 +1,87 @@
+plugins {
+    id 'com.android.application'
+}
+
+def versions = new Properties()
+rootProject.file('version.properties').withInputStream { versions.load(it) }
+def versionCodeValue = providers.gradleProperty('paperScannerReleaseCode').orElse(versions.getProperty('versionCode', '')).get()
+def versionNameValue = versions.getProperty('versionName', '')
+def prereleaseIdentifier = /(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)/
+def semanticVersion = /(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-${prereleaseIdentifier}(?:\.${prereleaseIdentifier})*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?/
+if (!(versionCodeValue ==~ /[1-9][0-9]{0,9}/) || versionCodeValue.toLong() > 2100000000) {
+    throw new GradleException('versionCode must be an integer from 1 to 2100000000.')
+}
+if (!(versionNameValue ==~ semanticVersion) || versionNameValue.length() > 80) {
+    throw new GradleException('versionName must be a filename-safe semantic version of up to 80 characters.')
+}
+
+def signingProperties = new Properties()
+def signingFile = rootProject.file('keystore.properties')
+def signingKeys = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']
+def releaseStore = null
+if (signingFile.isFile()) {
+    signingFile.withInputStream { signingProperties.load(it) }
+    if (signingKeys.every { signingProperties.getProperty(it)?.trim() }) {
+        releaseStore = rootProject.file(signingProperties.getProperty('storeFile'))
+    }
+}
+
+android {
+    namespace = 'com.mahesajenar.paperscanner'
+    compileSdk = 36
+    buildToolsVersion = '36.0.0'
+
+    defaultConfig {
+        applicationId = 'com.mahesajenar.paperscanner'
+        minSdk = 28
+        targetSdk = 36
+        versionCode = versionCodeValue.toInteger()
+        versionName = versionNameValue
+    }
+
+    signingConfigs {
+        if (releaseStore?.isFile()) {
+            release {
+                storeFile = releaseStore
+                storePassword = signingProperties.getProperty('storePassword')
+                keyAlias = signingProperties.getProperty('keyAlias')
+                keyPassword = signingProperties.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName('release')
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+def requireReleaseSigning = {
+    if (!signingFile.isFile()) {
+        throw new GradleException('Missing keystore.properties. See BUILDING.md for release signing setup.')
+    }
+    if (releaseStore == null) {
+        throw new GradleException('keystore.properties must define storeFile, storePassword, keyAlias and keyPassword.')
+    }
+    if (!releaseStore.isFile()) {
+        throw new GradleException('Release keystore was not found. Check storeFile in keystore.properties.')
+    }
+}
+
+if (providers.gradleProperty('paperScannerReleaseCode').isPresent()) {
+    requireReleaseSigning()
+}
+tasks.matching { it.name == 'packageRelease' }.configureEach {
+    doFirst { requireReleaseSigning() }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.9.3'
+    implementation 'androidx.core:core:1.13.1'
+}

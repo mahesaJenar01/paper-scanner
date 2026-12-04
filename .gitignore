@@ -1,0 +1,16 @@
+/.gradle/
+/.gradle-user-home/
+/.idea/
+/local.properties
+/keystore.properties
+/dist/
+/.release.lock
+/.version-*.tmp
+**/build/
+*.iml
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pk8
